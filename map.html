@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Greater Fort Wayne Top 50 — Visit Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: #f6f7f9; color: #1f2328; }
+  #app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; position: relative; }
+
+  /* Left filters sidebar */
+  #sidebar { background: #fff; border-right: 1px solid #e2e4e8; overflow-y: auto; padding: 18px 16px 24px; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .subtitle { font-size: 12px; color: #666; margin: 0 0 14px; }
+  .filter-group { margin-bottom: 14px; }
+  .filter-group h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin: 0 0 6px; }
+  .filter-group label { display: block; font-size: 13px; padding: 3px 0; cursor: pointer; user-select: none; }
+  .filter-group input[type=checkbox] { margin-right: 6px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  .count { float: right; color: #888; font-size: 11px; }
+  .actions { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .actions button { flex: 1; padding: 6px 8px; font-size: 12px; border: 1px solid #d0d3d8; background: #fafbfc; border-radius: 4px; cursor: pointer; min-width: 80px; }
+  .actions button:hover { background: #eef0f3; }
+  .actions button.primary { background: #1f77b4; color: #fff; border-color: #1f77b4; }
+  .actions button.primary:hover { background: #155d8a; }
+  #stats { background: #f0f3f7; padding: 8px 10px; border-radius: 6px; font-size: 12px; line-height: 1.5; margin-bottom: 14px; }
+
+  #map { height: 100vh; }
+
+  /* Right slide-in panel */
+  #panel {
+    position: absolute;
+    top: 0; right: 0; bottom: 0;
+    width: 440px;
+    max-width: 90vw;
+    background: #fff;
+    box-shadow: -4px 0 24px rgba(0,0,0,0.14);
+    transform: translateX(110%);
+    transition: transform 280ms cubic-bezier(.2,.7,.2,1);
+    overflow-y: auto;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+  }
+  #panel.open { transform: translateX(0); }
+  .panel-header {
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid #e8eaed;
+    background: linear-gradient(180deg, #fafbfc, #fff);
+    position: sticky; top: 0; z-index: 2;
+  }
+  .panel-close {
+    position: absolute; top: 12px; right: 12px;
+    background: transparent; border: none; font-size: 22px; line-height: 1;
+    color: #666; cursor: pointer; padding: 4px 8px; border-radius: 4px;
+  }
+  .panel-close:hover { background: #eee; }
+  .panel-body { padding: 16px 18px 32px; }
+  .panel-body h2 { font-size: 19px; margin: 0 0 4px; line-height: 1.2; }
+  .panel-body .addr { font-size: 13px; color: #444; margin-bottom: 4px; }
+  .panel-body .meta-row { font-size: 12px; color: #666; margin-bottom: 12px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 11px; font-weight: 600; margin-right: 4px; color: #fff; vertical-align: middle; }
+  .badge.tier-a { background: #1a8754; }
+  .badge.tier-b { background: #6c757d; }
+  .badge.cluster { color: #fff; }
+  .badge.industry { background: #eef2f8; color: #2c4a6e; }
+  .visit-order-pill { display: inline-block; background: #ffeaa6; color: #5a4a00; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; margin-left: 4px; }
+
+  .panel-cta { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 6px; }
+  .panel-cta a { font-size: 12.5px; padding: 6px 11px; border-radius: 4px; text-decoration: none; font-weight: 500; }
+  .panel-cta a.primary { background: #1f77b4; color: #fff; }
+  .panel-cta a.outline { background: #fff; color: #1f77b4; border: 1px solid #1f77b4; }
+  .panel-cta a.secondary { background: #6c757d; color: #fff; }
+
+  .panel-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid #eef0f3; }
+  .panel-section h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #555; margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
+  .panel-section .icon { font-size: 14px; }
+  .panel-section p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; }
+  .panel-section ul { margin: 0 0 8px 18px; padding: 0; font-size: 13px; line-height: 1.55; }
+  .panel-section ul li { margin-bottom: 4px; }
+  .panel-section .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13px; margin-bottom: 4px; }
+  .panel-section .kv dt { color: #666; font-weight: 500; }
+  .panel-section .kv dd { margin: 0; }
+  blockquote.one-liner {
+    margin: 8px 0 0; padding: 9px 12px; border-left: 3px solid #ffd866;
+    background: #fffbe9; font-style: italic; font-size: 13px; line-height: 1.5; color: #4a3d00;
+    border-radius: 0 4px 4px 0;
+  }
+
+  /* Notes textarea */
+  .notes-area {
+    width: 100%; min-height: 110px; padding: 10px;
+    border: 1px solid #d0d3d8; border-radius: 5px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+    resize: vertical;
+  }
+  .notes-area:focus { outline: 2px solid #1f77b4; border-color: #1f77b4; }
+  .notes-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: #777; margin-top: 6px; }
+  .notes-meta button { background: #fff; border: 1px solid #d0d3d8; padding: 4px 9px; border-radius: 4px; font-size: 11.5px; cursor: pointer; color: #444; }
+  .notes-meta button:hover { background: #eef0f3; }
+
+  /* Visit log */
+  .visit-log-entry { display: grid; grid-template-columns: 1fr; gap: 6px; margin-bottom: 8px; }
+  .visit-log-entry input, .visit-log-entry select {
+    padding: 5px 8px; border: 1px solid #d0d3d8; border-radius: 4px; font-size: 12.5px;
+  }
+  .visit-log-entries .entry {
+    background: #f6f8fb; border: 1px solid #e2e6ec; border-radius: 5px;
+    padding: 8px 10px; font-size: 12.5px; margin-bottom: 6px;
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
+  }
+  .visit-log-entries .entry .e-date { font-weight: 600; color: #1f4f7a; }
+  .visit-log-entries .entry .e-status { font-size: 11px; padding: 1px 6px; border-radius: 3px; background: #e8eef6; }
+  .visit-log-entries .entry .e-status.dropped { background: #d1ecd5; color: #1f5125; }
+  .visit-log-entries .entry .e-status.replied { background: #d4e5f7; color: #1a4a78; }
+  .visit-log-entries .entry .e-status.meeting { background: #ffe8a3; color: #6a5200; }
+  .visit-log-entries .entry .e-delete {
+    background: transparent; border: none; color: #b04040; cursor: pointer; font-size: 11px; padding: 0;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #1f2937; color: #fff; padding: 10px 16px; border-radius: 4px;
+    font-size: 13px; box-shadow: 0 4px 12px rgba(0,0,0,.18); z-index: 2000;
+    opacity: 0; transition: opacity 200ms; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 760px) {
+    #app { grid-template-columns: 1fr; grid-template-rows: 240px 1fr; }
+    #sidebar { height: 240px; }
+    #map { height: auto; }
+    #panel { width: 100%; max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <h1>Greater Fort Wayne Top 50</h1>
+    <p class="subtitle">Click a pin for the company card. Notes save locally.</p>
+
+    <div id="stats"></div>
+
+    <div class="actions">
+      <button onclick="setAllFilters(true)">Show all</button>
+      <button onclick="setAllFilters(false)">Hide all</button>
+      <button class="primary" onclick="exportAllNotes()" title="Copy all your notes to clipboard">Export notes</button>
+    </div>
+
+    <div class="filter-group">
+      <h3>Cluster (visit area)</h3>
+      <div id="filter-cluster"></div>
+    </div>
+
+    <div class="filter-group">
+      <h3>Priority tier</h3>
+      <div id="filter-tier"></div>
+    </div>
+
+    <div class="filter-group">
+      <h3>Industry</h3>
+      <div id="filter-industry_group"></div>
+    </div>
+
+    <div class="filter-group">
+      <h3>Estimated revenue</h3>
+      <div id="filter-revenue"></div>
+    </div>
+  </aside>
+
+  <div id="map"></div>
+
+  <div id="panel" aria-hidden="true">
+    <div class="panel-header">
+      <button class="panel-close" onclick="closePanel()" aria-label="Close">&times;</button>
+      <h2 id="panel-name"></h2>
+      <div class="addr" id="panel-addr"></div>
+      <div class="meta-row" id="panel-meta"></div>
+      <div class="panel-cta" id="panel-cta"></div>
+    </div>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const COMPANIES = [{"rank": 2, "name": "Central Supply Company Inc.", "website": "https://www.centralsupplycompany.com", "industry": "Distributor / Wholesale", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 99, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "701 E Wallace St", "city": "Fort Wayne", "state": "IN", "zip": "46803", "phone": "(260) 745-4961", "founded": 1902, "notes": "Plumbing/Electrical/HVAC/Tool distributor since 1902. Five branches across Indiana.", "lat": 41.0668, "lon": -85.1372, "cluster": "Downtown / Central", "cluster_order": 6, "slug": "central-supply-company-inc", "addr_full": "701 E Wallace St, Fort Wayne, IN 46803", "gmap": "https://www.google.com/maps/search/?api=1&query=701+E+Wallace+St%2C+Fort+Wayne%2C+IN+46803", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0668,-85.1372", "color": "#1f77b4", "md_link": "companies/central-supply-company-inc.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 5, "name": "Faztek, LLC", "website": "https://www.faztek.com", "industry": "Industrial Aluminum Framing / Manufacturing", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 99, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "6935 Lincoln Pkwy", "city": "Fort Wayne", "state": "IN", "zip": "46804", "phone": "", "founded": 2001, "notes": "T-slot aluminum framing manufacturer. Planning new HQ near 13010 Bluffton Rd to double footprint.", "lat": 41.0405, "lon": -85.2295, "cluster": "Southwest", "cluster_order": 2, "slug": "faztek-llc", "addr_full": "6935 Lincoln Pkwy, Fort Wayne, IN 46804", "gmap": "https://www.google.com/maps/search/?api=1&query=6935+Lincoln+Pkwy%2C+Fort+Wayne%2C+IN+46804", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0405,-85.2295", "color": "#ff7f0e", "md_link": "companies/faztek-llc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a industrial aluminum framing / manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 14, "name": "Aegis Sales & Engineering, Inc.", "website": "https://www.aegiscnc.com", "industry": "CNC / Industrial Equipment", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "5411 Industrial Road", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "(260) 483-4160", "founded": 1962, "notes": "Precision CNC machining since 1962. Naval/defense customers. Member of NIDIA.", "lat": 41.128, "lon": -85.11, "cluster": "Northeast", "cluster_order": 6, "slug": "aegis-sales-engineering-inc", "addr_full": "5411 Industrial Road, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=5411+Industrial+Road%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.128,-85.11", "color": "#d62728", "md_link": "companies/aegis-sales-engineering-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a cnc / industrial equipment shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 17, "name": "Calico Precision Molding, LLC", "website": "https://www.calicopm.com", "industry": "Plastics Manufacturing", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "1211 Progress Road", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "(260) 484-4500", "founded": null, "notes": "Injection molding.", "lat": 41.1057, "lon": -85.169, "cluster": "Northwest", "cluster_order": 9, "slug": "calico-precision-molding-llc", "addr_full": "1211 Progress Road, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=1211+Progress+Road%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.1057,-85.169", "color": "#2ca02c", "md_link": "companies/calico-precision-molding-llc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a plastics manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 19, "name": "Complete Drives, Inc.", "website": "https://www.completedrivesinc.com", "industry": "Power Transmission Distributor", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "6419 Discount Dr", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "(800) 686-9816", "founded": 1987, "notes": "Power transmission products serving manufacturing, agriculture, automotive, OEMs. Also has Auburn, IN location.", "lat": 41.1582, "lon": -85.166, "cluster": "Northwest", "cluster_order": 1, "slug": "complete-drives-inc", "addr_full": "6419 Discount Dr, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=6419+Discount+Dr%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.1582,-85.166", "color": "#2ca02c", "md_link": "companies/complete-drives-inc.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 20, "name": "Continental Diamond Tool, Inc.", "website": "https://www.cdtusa.net", "industry": "Specialty Tool Manufacturing", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "10511 Rose Avenue", "city": "New Haven", "state": "IN", "zip": "46774", "phone": "", "founded": null, "notes": "Diamond, CBN, and abrasive grinding products. In New Haven (just east of Fort Wayne). Currently expanding.", "lat": 41.081, "lon": -85.005, "cluster": "East / New Haven", "cluster_order": 1, "slug": "continental-diamond-tool-inc", "addr_full": "10511 Rose Avenue, New Haven, IN 46774", "gmap": "https://www.google.com/maps/search/?api=1&query=10511+Rose+Avenue%2C+New+Haven%2C+IN+46774", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.081,-85.005", "color": "#bcbd22", "md_link": "companies/continental-diamond-tool-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a specialty tool manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 21, "name": "Custom Engineering & Fabrication, Inc.", "website": "https://www.ceandf.com", "industry": "Industrial Fabrication / Engineering", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "2211 Freeman St", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "(260) 745-9299", "founded": 1998, "notes": "CNC fabrication, laser cutting, system integration.", "lat": 41.0867, "lon": -85.1647, "cluster": "Downtown / Central", "cluster_order": 2, "slug": "custom-engineering-fabrication-inc", "addr_full": "2211 Freeman St, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=2211+Freeman+St%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0867,-85.1647", "color": "#1f77b4", "md_link": "companies/custom-engineering-fabrication-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a industrial fabrication / engineering shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 23, "name": "Fort Wayne Mold & Engineering, Inc.", "website": "https://www.fortwaynemold.com", "industry": "Mold Engineering / Manufacturing", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "4501 Earth Drive", "city": "Fort Wayne", "state": "IN", "zip": "46809", "phone": "(260) 747-9168", "founded": null, "notes": "Trimless and flashless mold technology. Compression, injection, LSR, transfer molding.", "lat": 41.0142, "lon": -85.2003, "cluster": "Southwest", "cluster_order": 7, "slug": "fort-wayne-mold-engineering-inc", "addr_full": "4501 Earth Drive, Fort Wayne, IN 46809", "gmap": "https://www.google.com/maps/search/?api=1&query=4501+Earth+Drive%2C+Fort+Wayne%2C+IN+46809", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0142,-85.2003", "color": "#ff7f0e", "md_link": "companies/fort-wayne-mold-engineering-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a mold engineering / manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 25, "name": "Kelly Box & Packaging Corp.", "website": "https://www.kellybox.com", "industry": "Packaging Manufacturing", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "2801 Covington Road", "city": "Fort Wayne", "state": "IN", "zip": "46804", "phone": "(260) 432-4570", "founded": 1955, "notes": "Corrugated packaging. Just celebrated 70 years. Three-generation family business.", "lat": 41.061, "lon": -85.205, "cluster": "Southwest", "cluster_order": 3, "slug": "kelly-box-packaging-corp", "addr_full": "2801 Covington Road, Fort Wayne, IN 46804", "gmap": "https://www.google.com/maps/search/?api=1&query=2801+Covington+Road%2C+Fort+Wayne%2C+IN+46804", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.061,-85.205", "color": "#ff7f0e", "md_link": "companies/kelly-box-packaging-corp.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a packaging manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 27, "name": "Murray Equipment, Inc.", "website": "https://www.murrayequipment.com", "industry": "Industrial Equipment / Chemical Handling", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 98, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "2515 Charleston Place", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "800-348-4753", "founded": null, "notes": "60+ years. Liquid/dry material handling for petroleum, fertilizer, chemical, DEF, feed, grain markets.", "lat": 41.103, "lon": -85.185, "cluster": "Northwest", "cluster_order": 10, "slug": "murray-equipment-inc", "addr_full": "2515 Charleston Place, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=2515+Charleston+Place%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.103,-85.185", "color": "#2ca02c", "md_link": "companies/murray-equipment-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a industrial equipment / chemical handling shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 35, "name": "Aviation Specialty Insurance", "website": "https://www.aviationspecialtyinsurance.com", "industry": "Specialty Insurance", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 97, "persona": "COO / CIO / Digital Banking or Operations Leader", "trigger": "Document-heavy workflows, portal UX, compliance-aware automation", "bt_angle": "Pitch document-heavy workflow automation, portal UX improvements, intake triage, and advisor/producer enablement.", "first_outcome": "Document intake + portal workflow pilot", "address": "7100 W Jefferson Blvd", "city": "Fort Wayne", "state": "IN", "zip": "46804", "phone": "(888) 653-4440", "founded": null, "notes": "Aviation/aircraft fleet insurance. Part of Surack Enterprises (Sweetwater family of companies).", "lat": 41.066, "lon": -85.25, "cluster": "Southwest", "cluster_order": 1, "slug": "aviation-specialty-insurance", "addr_full": "7100 W Jefferson Blvd, Fort Wayne, IN 46804", "gmap": "https://www.google.com/maps/search/?api=1&query=7100+W+Jefferson+Blvd%2C+Fort+Wayne%2C+IN+46804", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.066,-85.25", "color": "#ff7f0e", "md_link": "companies/aviation-specialty-insurance.html", "industry_group": "Architecture & Professional Services", "hook_hint": "Ask about producer/agent enablement and how they handle inbound document intake.", "one_liner": "Thanks for the work you do for the Fort Wayne community — would love 20 minutes to learn more about what you're building."}, {"rank": 50, "name": "Elevatus Architecture", "website": "https://www.elevatusarchitecture.com", "industry": "Architecture / Design Build", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 92, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Operational complexity with likely measurable workflow leakage", "bt_angle": "Focus on bid/proposal workflows, project dashboards, field-to-office reporting, and portfolio/case-study web conversion.", "first_outcome": "Proposal/project visibility workflow pilot", "address": "111 East Wayne Street, Suite 555", "city": "Fort Wayne", "state": "IN", "zip": "46802", "phone": "(260) 424-9080", "founded": 1958, "notes": "Architecture/design firm specializing in jails and public safety buildings. Roots back to 1958. Downtown.", "lat": 41.0793, "lon": -85.1394, "cluster": "Downtown / Central", "cluster_order": 8, "slug": "elevatus-architecture", "addr_full": "111 East Wayne Street, Suite 555, Fort Wayne, IN 46802", "gmap": "https://www.google.com/maps/search/?api=1&query=111+East+Wayne+Street%2C+Suite+555%2C+Fort+Wayne%2C+IN+46802", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0793,-85.1394", "color": "#1f77b4", "md_link": "companies/elevatus-architecture.html", "industry_group": "Architecture & Professional Services", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 54, "name": "H & H Sales Company, Inc.", "website": "https://www.hhsalescompany.com", "industry": "Truck Equipment / Metal Fabrication", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 92, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "16339 Lima Road", "city": "Huntertown", "state": "IN", "zip": "46748", "phone": "(260) 637-3177", "founded": 1951, "notes": "Custom truck bodies and metal fabrications since 1951. Repair center for hydraulic/lift-gate/snowplow equipment.", "lat": 41.23, "lon": -85.157, "cluster": "North / Huntertown", "cluster_order": 1, "slug": "h-h-sales-company-inc", "addr_full": "16339 Lima Road, Huntertown, IN 46748", "gmap": "https://www.google.com/maps/search/?api=1&query=16339+Lima+Road%2C+Huntertown%2C+IN+46748", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.23,-85.157", "color": "#17becf", "md_link": "companies/h-h-sales-company-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a truck equipment / metal fabrication shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 55, "name": "Hyndman Industrial Products, Inc.", "website": "https://www.resistancewire.com", "industry": "Resistance Wire / Heating Elements", "revenue": "$5M-$25M est.", "tier": "A", "fit_score": 92, "persona": "President / COO / Operations Leader", "trigger": "Operational complexity with likely measurable workflow leakage", "bt_angle": "Look for a specific revenue or workflow leak before outreach; avoid generic AI/web positioning.", "first_outcome": "Discovery-first fit check", "address": "4031 Merchant Road", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "260-483-6042", "founded": 1983, "notes": "Family-owned. Coiled wire heating elements. Founded by Lynn Hyndman.", "lat": 41.145, "lon": -85.19, "cluster": "Northwest", "cluster_order": 2, "slug": "hyndman-industrial-products-inc", "addr_full": "4031 Merchant Road, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=4031+Merchant+Road%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.145,-85.19", "color": "#2ca02c", "md_link": "companies/hyndman-industrial-products-inc.html", "industry_group": "Manufacturing", "hook_hint": "Lead with curiosity, not a pitch — 'I'm trying to understand how a company like yours scales without losing the personal touch.'", "one_liner": "Big admirer of the work. Hoping for 20 minutes to learn about the next chapter you are building."}, {"rank": 56, "name": "Imaging Office Systems, Inc.", "website": "https://www.imagingoffice.com", "industry": "Document Imaging / Records Tech", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 92, "persona": "President / COO / Operations Leader", "trigger": "Operational complexity with likely measurable workflow leakage", "bt_angle": "Look for a specific revenue or workflow leak before outreach; avoid generic AI/web positioning.", "first_outcome": "Discovery-first fit check", "address": "4505 E Park 30 Drive", "city": "Columbia City", "state": "IN", "zip": "46725", "phone": "", "founded": null, "notes": "Employee-owned. HQ in Columbia City (~30 min west of Fort Wayne). Cloud, digital transformation, document management.", "lat": 41.158, "lon": -85.485, "cluster": "West / Columbia City", "cluster_order": 1, "slug": "imaging-office-systems-inc", "addr_full": "4505 E Park 30 Drive, Columbia City, IN 46725", "gmap": "https://www.google.com/maps/search/?api=1&query=4505+E+Park+30+Drive%2C+Columbia+City%2C+IN+46725", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.158,-85.485", "color": "#e377c2", "md_link": "companies/imaging-office-systems-inc.html", "industry_group": "Architecture & Professional Services", "hook_hint": "Lead with curiosity, not a pitch — 'I'm trying to understand how a company like yours scales without losing the personal touch.'", "one_liner": "Big admirer of the work. Hoping for 20 minutes to learn about the next chapter you are building."}, {"rank": 63, "name": "EPCO Products, Inc.", "website": "https://www.zeroleak.com", "industry": "Manufacturing / Industrial Products", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 90, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "3736 Vanguard Drive", "city": "Fort Wayne", "state": "IN", "zip": "46809", "phone": "(260) 747-8888", "founded": null, "notes": "Hydraulic plugs and Zero-Leak Gold fittings. NFPA member.", "lat": 41.025, "lon": -85.195, "cluster": "Southwest", "cluster_order": 5, "slug": "epco-products-inc", "addr_full": "3736 Vanguard Drive, Fort Wayne, IN 46809", "gmap": "https://www.google.com/maps/search/?api=1&query=3736+Vanguard+Drive%2C+Fort+Wayne%2C+IN+46809", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.025,-85.195", "color": "#ff7f0e", "md_link": "companies/epco-products-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a manufacturing / industrial products shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 64, "name": "Artemis International, Inc.", "website": "https://www.artemis-international.com", "industry": "Distributor / Wholesale (Nutraceuticals)", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 89, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "3711 Vanguard Drive", "city": "Fort Wayne", "state": "IN", "zip": "46809", "phone": "260.436.6899", "founded": null, "notes": "Berryceuticals - berry-based nutraceutical ingredients for supplement and food/beverage industries.", "lat": 41.025, "lon": -85.1955, "cluster": "Southwest", "cluster_order": 4, "slug": "artemis-international-inc", "addr_full": "3711 Vanguard Drive, Fort Wayne, IN 46809", "gmap": "https://www.google.com/maps/search/?api=1&query=3711+Vanguard+Drive%2C+Fort+Wayne%2C+IN+46809", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.025,-85.1955", "color": "#ff7f0e", "md_link": "companies/artemis-international-inc.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 65, "name": "Caliente LLC", "website": "https://www.calientellc.com", "industry": "Construction / Manufacturing (Heaters)", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 86, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "315 E Wallace Street", "city": "Fort Wayne", "state": "IN", "zip": "46803", "phone": "+1 260 426 3800", "founded": null, "notes": "Pad/mat heating elements and PTC convection heaters. NOTE: company is moving — verify current address before visit.", "lat": 41.067, "lon": -85.14, "cluster": "Downtown / Central", "cluster_order": 5, "slug": "caliente-llc", "addr_full": "315 E Wallace Street, Fort Wayne, IN 46803", "gmap": "https://www.google.com/maps/search/?api=1&query=315+E+Wallace+Street%2C+Fort+Wayne%2C+IN+46803", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.067,-85.14", "color": "#1f77b4", "md_link": "companies/caliente-llc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a construction / manufacturing (heaters) shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 76, "name": "AALCO Distributing Company", "website": "https://www.aalcodist.com", "industry": "Beverage Distributor", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "4701 W Washington Center Rd", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "260.422.9417", "founded": 1949, "notes": "Oldest beverage distributor in NE Indiana. Anheuser-Busch InBev partner.", "lat": 41.158, "lon": -85.222, "cluster": "Northwest", "cluster_order": 17, "slug": "aalco-distributing-company", "addr_full": "4701 W Washington Center Rd, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=4701+W+Washington+Center+Rd%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.158,-85.222", "color": "#2ca02c", "md_link": "companies/aalco-distributing-company.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 77, "name": "AMPAC International, Inc.", "website": "https://www.ampac-intl.com", "industry": "Manufacturing", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "1118 Cedar Street", "city": "Fort Wayne", "state": "IN", "zip": "46803", "phone": "(260) 424-2964", "founded": 1994, "notes": "Magnet wire testers, NEMA/JIS/IEC standards. Some listings show 1336 Maumee Ave — confirm at door.", "lat": 41.0735, "lon": -85.13, "cluster": "Downtown / Central", "cluster_order": 7, "slug": "ampac-international-inc", "addr_full": "1118 Cedar Street, Fort Wayne, IN 46803", "gmap": "https://www.google.com/maps/search/?api=1&query=1118+Cedar+Street%2C+Fort+Wayne%2C+IN+46803", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0735,-85.13", "color": "#1f77b4", "md_link": "companies/ampac-international-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 78, "name": "Accu-Label, Inc.", "website": "https://www.acculabel.com", "industry": "Label Manufacturing", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "2021 Research Drive", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "888-482-5223", "founded": null, "notes": "Custom design, pre-press and printing for labels. Known for fruit/produce stickers.", "lat": 41.103, "lon": -85.18, "cluster": "Northwest", "cluster_order": 7, "slug": "accu-label-inc", "addr_full": "2021 Research Drive, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=2021+Research+Drive%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.103,-85.18", "color": "#2ca02c", "md_link": "companies/accu-label-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a label manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 80, "name": "Apollo MFG", "website": "https://www.apollomfg.com", "industry": "Manufacturing (Laser/Lighting)", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "4012 Merchant Rd", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "(260) 497-9191", "founded": null, "notes": "Laser marking/cutting and entertainment lighting (gobos). Same neighborhood as Hyndman.", "lat": 41.145, "lon": -85.19, "cluster": "Northwest", "cluster_order": 3, "slug": "apollo-mfg", "addr_full": "4012 Merchant Rd, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=4012+Merchant+Rd%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.145,-85.19", "color": "#2ca02c", "md_link": "companies/apollo-mfg.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a manufacturing (laser/lighting) shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 81, "name": "Artek, Inc.", "website": "https://www.artek-inc.com", "industry": "Manufacturing (Plastics / UHMW)", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "3311 Enterprise Drive", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "260-484-4222", "founded": null, "notes": "Manufactures Duravar Extruded UHMW-PE. Three facilities.", "lat": 41.108, "lon": -85.18, "cluster": "Northwest", "cluster_order": 6, "slug": "artek-inc", "addr_full": "3311 Enterprise Drive, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=3311+Enterprise+Drive%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.108,-85.18", "color": "#2ca02c", "md_link": "companies/artek-inc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a manufacturing (plastics / uhmw) shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 82, "name": "Custom Poly Packaging", "website": "https://www.custompoly.com", "industry": "Plastic Packaging Manufacturing", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "3216 Congressional Pkwy", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "(800) 548-6603", "founded": null, "notes": "Custom printed plastic bags, yard signs, biodegradable packaging.", "lat": 41.105, "lon": -85.176, "cluster": "Northwest", "cluster_order": 8, "slug": "custom-poly-packaging", "addr_full": "3216 Congressional Pkwy, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=3216+Congressional+Pkwy%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.105,-85.176", "color": "#2ca02c", "md_link": "companies/custom-poly-packaging.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a plastic packaging manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 83, "name": "DR Lubricants, Inc.", "website": "https://www.drlubricants.com", "industry": "Industrial Lubricants", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "4611 Newaygo Rd Ste D", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "(260) 484-0301", "founded": 1986, "notes": "Machine lubricants and coolants. Midwest-focused since 1986.", "lat": 41.114, "lon": -85.178, "cluster": "Northwest", "cluster_order": 5, "slug": "dr-lubricants-inc", "addr_full": "4611 Newaygo Rd Ste D, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=4611+Newaygo+Rd+Ste+D%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.114,-85.178", "color": "#2ca02c", "md_link": "companies/dr-lubricants-inc.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a industrial lubricants shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 85, "name": "First Gear Engineering & Technology", "website": "https://www.first-gear.com", "industry": "Manufacturing / Engineering", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "4321 Goshen Rd", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "(260) 490-3238", "founded": 1997, "notes": "Precision gear and spline manufacturing for aerospace, defense, automotive. Founder: Greg Leffler.", "lat": 41.13, "lon": -85.17, "cluster": "Northwest", "cluster_order": 4, "slug": "first-gear-engineering-technology", "addr_full": "4321 Goshen Rd, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=4321+Goshen+Rd%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.13,-85.17", "color": "#2ca02c", "md_link": "companies/first-gear-engineering-technology.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a manufacturing / engineering shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 88, "name": "G & L Corporation", "website": "https://www.g-lcorp.com", "industry": "Machinery Moving / Industrial Services", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "3101 Brooklyn Avenue", "city": "Fort Wayne", "state": "IN", "zip": "46809", "phone": "(260) 747-0541", "founded": 1962, "notes": "Industrial contractor since 1962: HVAC, refrigeration, rigging, machinery moving, millwright. BBB accredited.", "lat": 41.045, "lon": -85.165, "cluster": "Southwest", "cluster_order": 8, "slug": "g-l-corporation", "addr_full": "3101 Brooklyn Avenue, Fort Wayne, IN 46809", "gmap": "https://www.google.com/maps/search/?api=1&query=3101+Brooklyn+Avenue%2C+Fort+Wayne%2C+IN+46809", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.045,-85.165", "color": "#ff7f0e", "md_link": "companies/g-l-corporation.html", "industry_group": "Industrial Services", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a machinery moving / industrial services shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 89, "name": "Gasoline Equipment Service Co., Inc.", "website": "https://www.gasolineequipment.com", "industry": "Petroleum Equipment Distributor", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "4422 Earth Dr", "city": "Fort Wayne", "state": "IN", "zip": "46809", "phone": "800-777-7531", "founded": 1940, "notes": "Fuel equipment sales/service/installation since 1940. Also Indianapolis location.", "lat": 41.0142, "lon": -85.2, "cluster": "Southwest", "cluster_order": 6, "slug": "gasoline-equipment-service-co-inc", "addr_full": "4422 Earth Dr, Fort Wayne, IN 46809", "gmap": "https://www.google.com/maps/search/?api=1&query=4422+Earth+Dr%2C+Fort+Wayne%2C+IN+46809", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.0142,-85.2", "color": "#ff7f0e", "md_link": "companies/gasoline-equipment-service-co-inc.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 90, "name": "General Petroleum", "website": "https://www.genpet.com", "industry": "Lubricants Distributor", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "7404 Disalle Blvd", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "800-448-4558", "founded": null, "notes": "ExxonMobil distributor. Industrial, commercial vehicle, automotive lubricants and metalworking fluids.", "lat": 41.155, "lon": -85.105, "cluster": "Northeast", "cluster_order": 4, "slug": "general-petroleum", "addr_full": "7404 Disalle Blvd, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=7404+Disalle+Blvd%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.155,-85.105", "color": "#d62728", "md_link": "companies/general-petroleum.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 91, "name": "Highmark Technologies, LLC", "website": "https://www.highmarktech.com", "industry": "Trade Show / Exhibit Manufacturing", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "8343 Clinton Park Drive", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "260.483.0012", "founded": null, "notes": "Modular event/trade show structures. 25+ years. Woman-owned.", "lat": 41.165, "lon": -85.13, "cluster": "Northeast", "cluster_order": 2, "slug": "highmark-technologies-llc", "addr_full": "8343 Clinton Park Drive, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=8343+Clinton+Park+Drive%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.165,-85.13", "color": "#d62728", "md_link": "companies/highmark-technologies-llc.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a trade show / exhibit manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 94, "name": "N.A. Holding Corp.", "website": "https://www.na-holdingcorp.com", "industry": "Manufacturing / Veteran-owned", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "3601 Focus Drive", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "", "founded": null, "notes": "Veteran-owned. Six divisions: Microtech Welding, Shar Systems, Deister Concentrator, Lime City Mfg, AGA, NA Investment. Owners: Matt Wojewuczki (USAF Lt Col ret.) and Doyle McCauley.", "lat": 41.155, "lon": -85.215, "cluster": "Northwest", "cluster_order": 16, "slug": "n-a-holding-corp", "addr_full": "3601 Focus Drive, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=3601+Focus+Drive%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.155,-85.215", "color": "#2ca02c", "md_link": "companies/n-a-holding-corp.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a manufacturing / veteran-owned shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 99, "name": "HeavyTech", "website": "https://heavytech.ai", "industry": "Industrial Tech / Off-highway Innovation", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "1690 Broadway (Electric Works campus)", "city": "Fort Wayne", "state": "IN", "zip": "46802", "phone": "", "founded": null, "notes": "Hybrid/electric construction vehicles and excavators. HQ planned at Electric Works East Campus. CSV had heavytech.com but actual is heavytech.ai. Known BT proof point.", "lat": 41.069, "lon": -85.146, "cluster": "Downtown / Central", "cluster_order": 3, "slug": "heavytech", "addr_full": "1690 Broadway (Electric Works campus), Fort Wayne, IN 46802", "gmap": "https://www.google.com/maps/search/?api=1&query=1690+Broadway+%28Electric+Works+campus%29%2C+Fort+Wayne%2C+IN+46802", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.069,-85.146", "color": "#1f77b4", "md_link": "companies/heavytech.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a industrial tech / off-highway innovation shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 100, "name": "Precision Wire Technologies", "website": "https://www.precisionwiretech.com", "industry": "Wire / Cable Manufacturing", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "6320 Highview Drive", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "(260) 490-6477", "founded": null, "notes": "Specialty wire manufacturing. ISO 9001:2015. ~30 years experience.", "lat": 41.15, "lon": -85.22, "cluster": "Northwest", "cluster_order": 15, "slug": "precision-wire-technologies", "addr_full": "6320 Highview Drive, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=6320+Highview+Drive%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.15,-85.22", "color": "#2ca02c", "md_link": "companies/precision-wire-technologies.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a wire / cable manufacturing shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 103, "name": "Wayne Pipe & Supply", "website": "https://waynepipe.com", "industry": "Plumbing / Industrial Supply", "revenue": "$10M-$50M est.", "tier": "A", "fit_score": 84, "persona": "COO / VP Operations / Plant GM", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "6040 Innovation Blvd", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "(260) 423-9577", "founded": 1896, "notes": "Pipe/valve/fitting/plumbing distributor since 1896 — 130 years. Also runs Wayne Kitchen & Bath Works.", "lat": 41.142, "lon": -85.22, "cluster": "Northwest", "cluster_order": 13, "slug": "wayne-pipe-supply", "addr_full": "6040 Innovation Blvd, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=6040+Innovation+Blvd%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.142,-85.22", "color": "#2ca02c", "md_link": "companies/wayne-pipe-supply.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a plumbing / industrial supply shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 106, "name": "Cancer Services of Northeast Indiana", "website": "https://www.cancer-services.org", "industry": "Nonprofit / Health Services", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 83, "persona": "COO / Director of Operations / Innovation Leader", "trigger": "Intake, scheduling, referral routing, internal reporting", "bt_angle": "Lead with admin workflow automation: intake, scheduling, referral routing, compliance-safe summaries, and reporting.", "first_outcome": "Admin intake/scheduling automation pilot", "address": "6316 Mutual Drive", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "(260) 484-9560", "founded": null, "notes": "Nonprofit. Allen County roots. Multiple regional locations.", "lat": 41.135, "lon": -85.115, "cluster": "Northeast", "cluster_order": 5, "slug": "cancer-services-of-northeast-indiana", "addr_full": "6316 Mutual Drive, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=6316+Mutual+Drive%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.135,-85.115", "color": "#d62728", "md_link": "companies/cancer-services-of-northeast-indiana.html", "industry_group": "Healthcare & Nonprofit", "hook_hint": "Open with 'how can your team spend less time on intake/scheduling and more time on mission?'", "one_liner": "Thanks for the work you do for the Fort Wayne community — would love 20 minutes to learn more about what you're building."}, {"rank": 107, "name": "Haffner Paint Company", "website": "https://www.haffnerpaint.com", "industry": "Wholesale Paint / Distribution", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 83, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "2530 N Clinton St", "city": "Fort Wayne", "state": "IN", "zip": "46805", "phone": "(260) 483-0511", "founded": 1921, "notes": "Family-owned since 1921. Corner of Clinton and Spy Run. Serves NE Indiana / NW Ohio.", "lat": 41.105, "lon": -85.131, "cluster": "Northeast", "cluster_order": 8, "slug": "haffner-paint-company", "addr_full": "2530 N Clinton St, Fort Wayne, IN 46805", "gmap": "https://www.google.com/maps/search/?api=1&query=2530+N+Clinton+St%2C+Fort+Wayne%2C+IN+46805", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.105,-85.131", "color": "#d62728", "md_link": "companies/haffner-paint-company.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 108, "name": "Homefront Home Care", "website": "https://www.homefronthomecare.com", "industry": "Home Health Care", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 83, "persona": "COO / Director of Operations / Innovation Leader", "trigger": "Intake, scheduling, referral routing, internal reporting", "bt_angle": "Lead with admin workflow automation: intake, scheduling, referral routing, compliance-safe summaries, and reporting.", "first_outcome": "Admin intake/scheduling automation pilot", "address": "9025 Coldwater Road, Suite 300", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "(260) 704-3922", "founded": null, "notes": "Service-Disabled Veteran-Owned Small Business. In-home care across Indiana.", "lat": 41.18, "lon": -85.135, "cluster": "Northeast", "cluster_order": 1, "slug": "homefront-home-care", "addr_full": "9025 Coldwater Road, Suite 300, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=9025+Coldwater+Road%2C+Suite+300%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.18,-85.135", "color": "#d62728", "md_link": "companies/homefront-home-care.html", "industry_group": "Healthcare & Nonprofit", "hook_hint": "Open with 'how can your team spend less time on intake/scheduling and more time on mission?'", "one_liner": "Thanks for the work you do for the Fort Wayne community — would love 20 minutes to learn more about what you're building."}, {"rank": 109, "name": "Impex International, Inc.", "website": "https://www.impexint.com", "industry": "Wholesale / Distribution (Aerospace fasteners)", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 83, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Product data, quote/reorder friction, customer self-service", "bt_angle": "Position around catalog/product-data normalization, reorder workflows, customer portal improvements, and sales-support automation.", "first_outcome": "Product data + customer portal assessment", "address": "7114 Innovation Blvd", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "260-489-3030", "founded": null, "notes": "Aviation/aerospace fasteners, screws, bearings. Same Innovation Blvd corridor as Wayne Pipe.", "lat": 41.146, "lon": -85.225, "cluster": "Northwest", "cluster_order": 14, "slug": "impex-international-inc", "addr_full": "7114 Innovation Blvd, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=7114+Innovation+Blvd%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.146,-85.225", "color": "#2ca02c", "md_link": "companies/impex-international-inc.html", "industry_group": "Distribution & Wholesale", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 111, "name": "Mental Health America of Northeast Indiana", "website": "https://www.mhanortheastindiana.org", "industry": "Nonprofit / Mental Health", "revenue": "$1M-$10M est.", "tier": "B", "fit_score": 83, "persona": "COO / Director of Operations / Innovation Leader", "trigger": "Intake, scheduling, referral routing, internal reporting", "bt_angle": "Lead with admin workflow automation: intake, scheduling, referral routing, compliance-safe summaries, and reporting.", "first_outcome": "Admin intake/scheduling automation pilot", "address": "3201 Stellhorn Rd, Suite C101", "city": "Fort Wayne", "state": "IN", "zip": "46815", "phone": "(260) 422-6441", "founded": 1954, "notes": "70+ years. Mental health, substance use, disability advocacy and education.", "lat": 41.117, "lon": -85.084, "cluster": "Northeast", "cluster_order": 7, "slug": "mental-health-america-of-northeast-indiana", "addr_full": "3201 Stellhorn Rd, Suite C101, Fort Wayne, IN 46815", "gmap": "https://www.google.com/maps/search/?api=1&query=3201+Stellhorn+Rd%2C+Suite+C101%2C+Fort+Wayne%2C+IN+46815", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.117,-85.084", "color": "#d62728", "md_link": "companies/mental-health-america-of-northeast-indiana.html", "industry_group": "Healthcare & Nonprofit", "hook_hint": "Open with 'how can your team spend less time on intake/scheduling and more time on mission?'", "one_liner": "Thanks for the work you do for the Fort Wayne community — would love 20 minutes to learn more about what you're building."}, {"rank": 122, "name": "Blue Jacket, Inc.", "website": "https://www.bluejacketinc.org", "industry": "Nonprofit / Workforce", "revenue": "$1M-$10M est.", "tier": "B", "fit_score": 78, "persona": "Executive Director / Operations Director", "trigger": "Fit-check required before outbound; avoid generic AI pitch", "bt_angle": "Frame as grant/reporting automation, donor/member journeys, program-intake workflows, and accessible web improvements.", "first_outcome": "Program operations + reporting automation", "address": "2826 South Calhoun St", "city": "Fort Wayne", "state": "IN", "zip": "46807", "phone": "(260) 744-1900", "founded": null, "notes": "Workforce nonprofit for ex-offenders and disadvantaged candidates. Runs Blue Jacket Clothing Co. and Renew.", "lat": 41.057, "lon": -85.143, "cluster": "Southeast", "cluster_order": 2, "slug": "blue-jacket-inc", "addr_full": "2826 South Calhoun St, Fort Wayne, IN 46807", "gmap": "https://www.google.com/maps/search/?api=1&query=2826+South+Calhoun+St%2C+Fort+Wayne%2C+IN+46807", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.057,-85.143", "color": "#9467bd", "md_link": "companies/blue-jacket-inc.html", "industry_group": "Healthcare & Nonprofit", "hook_hint": "Lead with the mission. Ask about grant reporting and donor journey pain.", "one_liner": "Thanks for the work you do for the Fort Wayne community — would love 20 minutes to learn more about what you're building."}, {"rank": 123, "name": "Clean Fuels National", "website": "https://www.cleanfuelsnational.com", "industry": "Fuel Services", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 78, "persona": "President / COO / Operations Leader", "trigger": "Fit-check required before outbound; avoid generic AI pitch", "bt_angle": "Look for a specific revenue or workflow leak before outreach; avoid generic AI/web positioning.", "first_outcome": "Discovery-first fit check", "address": "4620 E 900 S", "city": "Keystone", "state": "IN", "zip": "46759", "phone": "", "founded": null, "notes": "HQ in Keystone, IN (~50 min SW of Fort Wayne). Fuel storage tank cleaning + fuel filtration nationwide.", "lat": 40.61, "lon": -85.243, "cluster": "South / Wells County", "cluster_order": 1, "slug": "clean-fuels-national", "addr_full": "4620 E 900 S, Keystone, IN 46759", "gmap": "https://www.google.com/maps/search/?api=1&query=4620+E+900+S%2C+Keystone%2C+IN+46759", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=40.61,-85.243", "color": "#8c564b", "md_link": "companies/clean-fuels-national.html", "industry_group": "Industrial Services", "hook_hint": "Lead with curiosity, not a pitch — 'I'm trying to understand how a company like yours scales without losing the personal touch.'", "one_liner": "Big admirer of the work. Hoping for 20 minutes to learn about the next chapter you are building."}, {"rank": 124, "name": "Combustion Mechanical", "website": "https://www.combustionmechanical.com", "industry": "Boiler / Mechanical Services", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 78, "persona": "President / COO / Operations Leader", "trigger": "Fit-check required before outbound; avoid generic AI pitch", "bt_angle": "Look for a specific revenue or workflow leak before outreach; avoid generic AI/web positioning.", "first_outcome": "Discovery-first fit check", "address": "2320 Northyard Court", "city": "Fort Wayne", "state": "IN", "zip": "46818", "phone": "(260) 637-6010", "founded": 1995, "notes": "Industrial boilers, oil/gas burners, refractory construction since 1995.", "lat": 41.11, "lon": -85.22, "cluster": "Northwest", "cluster_order": 12, "slug": "combustion-mechanical", "addr_full": "2320 Northyard Court, Fort Wayne, IN 46818", "gmap": "https://www.google.com/maps/search/?api=1&query=2320+Northyard+Court%2C+Fort+Wayne%2C+IN+46818", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.11,-85.22", "color": "#2ca02c", "md_link": "companies/combustion-mechanical.html", "industry_group": "Industrial Services", "hook_hint": "Lead with curiosity, not a pitch — 'I'm trying to understand how a company like yours scales without losing the personal touch.'", "one_liner": "Big admirer of the work. Hoping for 20 minutes to learn about the next chapter you are building."}, {"rank": 125, "name": "Culligan Water Conditioning", "website": "https://www.culliganiswater.com", "industry": "Water Systems / Services", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 78, "persona": "President / COO / Operations Leader", "trigger": "Fit-check required before outbound; avoid generic AI pitch", "bt_angle": "Look for a specific revenue or workflow leak before outreach; avoid generic AI/web positioning.", "first_outcome": "Discovery-first fit check", "address": "3425 Centennial Drive", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "260-724-3214", "founded": 1936, "notes": "Local Culligan dealer. Water softeners, filtration, treatment.", "lat": 41.11, "lon": -85.19, "cluster": "Northwest", "cluster_order": 11, "slug": "culligan-water-conditioning", "addr_full": "3425 Centennial Drive, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=3425+Centennial+Drive%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.11,-85.19", "color": "#2ca02c", "md_link": "companies/culligan-water-conditioning.html", "industry_group": "Industrial Services", "hook_hint": "Lead with curiosity, not a pitch — 'I'm trying to understand how a company like yours scales without losing the personal touch.'", "one_liner": "Big admirer of the work. Hoping for 20 minutes to learn about the next chapter you are building."}, {"rank": 126, "name": "Dirig Sheet Metal", "website": "https://www.dirigsheetmetal.com", "industry": "Sheet Metal Fabrication", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 78, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "918 W Cook Road", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "260.484.4844", "founded": null, "notes": "100 years in sheet metal. Specialty, commercial, industrial.", "lat": 41.155, "lon": -85.155, "cluster": "Northeast", "cluster_order": 9, "slug": "dirig-sheet-metal", "addr_full": "918 W Cook Road, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=918+W+Cook+Road%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.155,-85.155", "color": "#d62728", "md_link": "companies/dirig-sheet-metal.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a sheet metal fabrication shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 127, "name": "Don R. Fruchey, Inc.", "website": "https://www.donrfruchey.com", "industry": "Machinery Moving / Steel Fabrication", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 78, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "5608 Old Maumee Road", "city": "Fort Wayne", "state": "IN", "zip": "46803", "phone": "(260) 749-8502", "founded": 1950, "notes": "Industrial equipment installation, steel construction, custom fabrication. 75 years.", "lat": 41.075, "lon": -85.075, "cluster": "Southeast", "cluster_order": 1, "slug": "don-r-fruchey-inc", "addr_full": "5608 Old Maumee Road, Fort Wayne, IN 46803", "gmap": "https://www.google.com/maps/search/?api=1&query=5608+Old+Maumee+Road%2C+Fort+Wayne%2C+IN+46803", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.075,-85.075", "color": "#9467bd", "md_link": "companies/don-r-fruchey-inc.html", "industry_group": "Industrial Services", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a machinery moving / steel fabrication shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 130, "name": "Fabcore Plastics", "website": "https://www.fabcoreplastics.com", "industry": "Plastics Fabrication", "revenue": "$5M-$25M est.", "tier": "B", "fit_score": 78, "persona": "COO / VP Operations / Plant GM", "trigger": "Spec intake, production visibility, job/order tracking", "bt_angle": "Lead with quote/spec intake, production visibility, product-data cleanup, and AI-assisted operational reporting.", "first_outcome": "Quote-to-production workflow map + dashboard pilot", "address": "520 Spring St", "city": "Fort Wayne", "state": "IN", "zip": "46808", "phone": "(260) 279-2258", "founded": null, "notes": "CNC routing of close tolerance flat/3D parts. Note: a related entity Fabcore Industries is at 2327 Northyard Ct — verify Spring St as the correct site.", "lat": 41.092, "lon": -85.15, "cluster": "Downtown / Central", "cluster_order": 1, "slug": "fabcore-plastics", "addr_full": "520 Spring St, Fort Wayne, IN 46808", "gmap": "https://www.google.com/maps/search/?api=1&query=520+Spring+St%2C+Fort+Wayne%2C+IN+46808", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.092,-85.15", "color": "#1f77b4", "md_link": "companies/fabcore-plastics.html", "industry_group": "Manufacturing", "hook_hint": "Walk in framed around quote-to-production visibility. Mention you noticed their product line and ask how they currently track jobs from spec intake through ship.", "one_liner": "Curious how a plastics fabrication shop your size handles spec-to-ship visibility — would love to compare notes over coffee."}, {"rank": 132, "name": "Garmann Miller", "website": "https://www.garmannmiller.com", "industry": "Architecture / Engineering", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 78, "persona": "VP Ecommerce / Marketing / Digital Product", "trigger": "Fit-check required before outbound; avoid generic AI pitch", "bt_angle": "Focus on bid/proposal workflows, project dashboards, field-to-office reporting, and portfolio/case-study web conversion.", "first_outcome": "Proposal/project visibility workflow pilot", "address": "1690 Broadway, Suite 19-455", "city": "Fort Wayne", "state": "IN", "zip": "46802", "phone": "", "founded": 1993, "notes": "Multi-service A&E firm founded in Minster, OH. Fort Wayne office at Electric Works campus (same address as HeavyTech).", "lat": 41.069, "lon": -85.146, "cluster": "Downtown / Central", "cluster_order": 4, "slug": "garmann-miller", "addr_full": "1690 Broadway, Suite 19-455, Fort Wayne, IN 46802", "gmap": "https://www.google.com/maps/search/?api=1&query=1690+Broadway%2C+Suite+19-455%2C+Fort+Wayne%2C+IN+46802", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.069,-85.146", "color": "#1f77b4", "md_link": "companies/garmann-miller.html", "industry_group": "Architecture & Professional Services", "hook_hint": "Skim their site for product-catalog UX, search experience, and any customer-portal pages — those are the easiest 'what would I improve' hooks.", "one_liner": "Stopped by because I think your product story deserves a sharper digital experience — would love a 20-min coffee."}, {"rank": 136, "name": "Luminary Hospice", "website": "https://luminaryhospice.com", "industry": "Hospice Care", "revenue": "$10M-$50M est.", "tier": "B", "fit_score": 78, "persona": "President / COO / Operations Leader", "trigger": "Fit-check required before outbound; avoid generic AI pitch", "bt_angle": "Look for a specific revenue or workflow leak before outreach; avoid generic AI/web positioning.", "first_outcome": "Discovery-first fit check", "address": "421 E Cook Rd, Suite 400", "city": "Fort Wayne", "state": "IN", "zip": "46825", "phone": "(260) 267-7668", "founded": null, "notes": "Hospice care at home. End-of-life support.", "lat": 41.155, "lon": -85.13, "cluster": "Northeast", "cluster_order": 3, "slug": "luminary-hospice", "addr_full": "421 E Cook Rd, Suite 400, Fort Wayne, IN 46825", "gmap": "https://www.google.com/maps/search/?api=1&query=421+E+Cook+Rd%2C+Suite+400%2C+Fort+Wayne%2C+IN+46825", "gmap_dir": "https://www.google.com/maps/dir/?api=1&destination=41.155,-85.13", "color": "#d62728", "md_link": "companies/luminary-hospice.html", "industry_group": "Healthcare & Nonprofit", "hook_hint": "Lead with curiosity, not a pitch — 'I'm trying to understand how a company like yours scales without losing the personal touch.'", "one_liner": "Big admirer of the work. Hoping for 20 minutes to learn about the next chapter you are building."}];
+const CLUSTER_COLORS = {"Downtown / Central": "#1f77b4", "Northeast": "#d62728", "Northwest": "#2ca02c", "Southwest": "#ff7f0e", "Southeast": "#9467bd", "North / Huntertown": "#17becf", "East / New Haven": "#bcbd22", "West / Columbia City": "#e377c2", "South / Wells County": "#8c564b"};
+const STORAGE_KEY = 'gfw50-data-v1';
+
+// localStorage helpers
+function loadStore() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+  catch (e) { return {}; }
+}
+function saveStore(s) { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); }
+function getCompanyData(slug) {
+  const s = loadStore();
+  return s[slug] || { notes: '', visits: [] };
+}
+function setCompanyData(slug, data) {
+  const s = loadStore();
+  s[slug] = data;
+  saveStore(s);
+}
+
+// Map setup
+const map = L.map('map').setView([41.090, -85.150], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 19
+}).addTo(map);
+
+// Group + sort by cluster_order
+const byCluster = {};
+COMPANIES.forEach(c => {
+  if (!byCluster[c.cluster]) byCluster[c.cluster] = [];
+  byCluster[c.cluster].push(c);
+});
+Object.values(byCluster).forEach(arr => arr.sort((a,b) => (a.cluster_order||0)-(b.cluster_order||0)));
+
+// Markers
+const markers = [];
+COMPANIES.forEach(c => {
+  const m = L.circleMarker([c.lat, c.lon], {
+    radius: c.tier === 'A' ? 10 : 8,
+    color: '#fff',
+    weight: 2,
+    fillColor: c.color,
+    fillOpacity: 0.92,
+  });
+  m.bindTooltip(`${c.name} (#${c.cluster_order || '?'} in ${c.cluster})`, { direction: 'top', offset: [0,-6] });
+  m._company = c;
+  m.on('click', () => openPanel(c));
+  markers.push(m);
+});
+
+// Cluster polylines (visit-order route per cluster)
+const clusterLines = {};
+Object.entries(byCluster).forEach(([cluster, arr]) => {
+  if (arr.length < 2) return;
+  const pts = arr.map(c => [c.lat, c.lon]);
+  clusterLines[cluster] = L.polyline(pts, {
+    color: CLUSTER_COLORS[cluster] || '#666',
+    weight: 2,
+    opacity: 0.45,
+    dashArray: '5,6',
+  });
+});
+
+// Filter state
+const state = {
+  cluster: new Set(Object.keys(CLUSTER_COLORS).filter(k => byCluster[k])),
+  tier: new Set(['A', 'B']),
+  industry_group: new Set(),
+  revenue: new Set(),
+};
+
+function uniqueCounts(field) {
+  const counts = {};
+  COMPANIES.forEach(c => {
+    const v = c[field] || '(none)';
+    counts[v] = (counts[v] || 0) + 1;
+  });
+  return Object.entries(counts)
+    .sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]))
+    .map(([value, count]) => ({ value, count, label: value }));
+}
+
+function buildCheckboxFilter(domId, key, opts) {
+  const container = document.getElementById(domId);
+  container.innerHTML = '';
+  opts.forEach(opt => {
+    const id = `f-${key}-${opt.value.replace(/[^a-zA-Z0-9]/g,'_')}`;
+    state[key].add(opt.value);
+    const label = document.createElement('label');
+    label.innerHTML = `
+      <input type="checkbox" id="${id}" checked data-key="${key}" data-value="${opt.value}" />
+      ${opt.swatch ? `<span class="swatch" style="background:${opt.swatch}"></span>` : ''}
+      ${opt.label}
+      <span class="count">${opt.count}</span>`;
+    container.appendChild(label);
+  });
+  container.querySelectorAll('input').forEach(input => {
+    input.addEventListener('change', () => {
+      const k = input.dataset.key;
+      const v = input.dataset.value;
+      if (input.checked) state[k].add(v); else state[k].delete(v);
+      applyFilters();
+    });
+  });
+}
+
+const clusterOpts = uniqueCounts('cluster').map(o => ({...o, swatch: CLUSTER_COLORS[o.value] || '#666'}));
+buildCheckboxFilter('filter-cluster', 'cluster', clusterOpts);
+const tierOpts = uniqueCounts('tier').map(o => ({...o, label: `Tier ${o.value}`, swatch: o.value === 'A' ? '#1a8754' : '#6c757d'}));
+buildCheckboxFilter('filter-tier', 'tier', tierOpts);
+buildCheckboxFilter('filter-industry_group', 'industry_group', uniqueCounts('industry_group'));
+buildCheckboxFilter('filter-revenue', 'revenue', uniqueCounts('revenue'));
+
+function applyFilters() {
+  let visible = 0;
+  markers.forEach(m => {
+    const c = m._company;
+    const ok = state.cluster.has(c.cluster) && state.tier.has(c.tier)
+            && state.industry_group.has(c.industry_group) && state.revenue.has(c.revenue);
+    if (ok) {
+      if (!map.hasLayer(m)) m.addTo(map);
+      visible++;
+    } else {
+      if (map.hasLayer(m)) map.removeLayer(m);
+    }
+  });
+  Object.entries(clusterLines).forEach(([cluster, line]) => {
+    const visibleCount = byCluster[cluster].filter(c =>
+      state.cluster.has(c.cluster) && state.tier.has(c.tier)
+      && state.industry_group.has(c.industry_group) && state.revenue.has(c.revenue)
+    ).length;
+    if (visibleCount >= 2 && state.cluster.has(cluster)) {
+      if (!map.hasLayer(line)) line.addTo(map);
+    } else {
+      if (map.hasLayer(line)) map.removeLayer(line);
+    }
+  });
+  document.getElementById('stats').innerHTML =
+    `<strong>${visible}</strong> of ${COMPANIES.length} companies shown` +
+    `<br><span style="color:#666">Dashed lines connect visit order in each cluster.</span>`;
+}
+
+function setAllFilters(on) {
+  document.querySelectorAll('#sidebar input[type=checkbox]').forEach(input => {
+    input.checked = on;
+    const k = input.dataset.key;
+    const v = input.dataset.value;
+    if (on) state[k].add(v); else state[k].delete(v);
+  });
+  applyFilters();
+}
+
+// ---- Slide-in panel ----
+let activeCompany = null;
+let notesSaveTimeout = null;
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}
+
+function openPanel(c) {
+  activeCompany = c;
+  document.getElementById('panel-name').textContent = c.name;
+  document.getElementById('panel-addr').textContent = c.addr_full;
+
+  const tierClass = c.tier === 'A' ? 'tier-a' : 'tier-b';
+  const orderPill = c.cluster_order
+    ? `<span class="visit-order-pill">${escapeHtml(c.cluster)} #${c.cluster_order}</span>`
+    : '';
+  document.getElementById('panel-meta').innerHTML = `
+    <span class="badge ${tierClass}">Tier ${c.tier}</span>
+    <span class="badge cluster" style="background:${c.color}">${escapeHtml(c.cluster)}</span>
+    <span class="badge industry">${escapeHtml(c.industry_group)}</span>
+    ${orderPill}
+    <span style="color:#888">· Fit ${c.fit_score}</span>`;
+
+  document.getElementById('panel-cta').innerHTML = `
+    <a class="primary" href="${c.gmap_dir}" target="_blank" rel="noopener">Directions</a>
+    <a class="outline" href="${c.md_link}" target="_blank" rel="noopener">Open file</a>
+    <a class="secondary" href="${c.website}" target="_blank" rel="noopener">Website</a>`;
+
+  // Body content
+  const data = getCompanyData(c.slug);
+  const visitsHtml = renderVisits(data.visits || []);
+
+  document.getElementById('panel-body').innerHTML = `
+    <div class="panel-section">
+      <h3><span class="icon">💡</span> BT angle</h3>
+      <p>${escapeHtml(c.bt_angle || '')}</p>
+      <dl class="kv">
+        <dt>Persona</dt><dd>${escapeHtml(c.persona || '')}</dd>
+        <dt>Trigger</dt><dd>${escapeHtml(c.trigger || '')}</dd>
+        <dt>First outcome</dt><dd>${escapeHtml(c.first_outcome || '')}</dd>
+      </dl>
+    </div>
+
+    <div class="panel-section">
+      <h3><span class="icon">💬</span> Conversation hooks</h3>
+      ${c.hook_hint ? `<p>${escapeHtml(c.hook_hint)}</p>` : ''}
+      ${c.notes ? `<p><strong>From research:</strong> ${escapeHtml(c.notes)}</p>` : ''}
+      ${c.founded ? `<p>They've been around since <strong>${c.founded}</strong> — leading with respect for the longevity tends to land.</p>` : ''}
+      <p style="font-size:12px;color:#555;margin-top:6px;">Suggested one-liner for the handwritten card:</p>
+      <blockquote class="one-liner">${escapeHtml(c.one_liner || '')}</blockquote>
+    </div>
+
+    <div class="panel-section">
+      <h3><span class="icon">🏢</span> Snapshot</h3>
+      <dl class="kv">
+        <dt>Industry</dt><dd>${escapeHtml(c.industry || '')}</dd>
+        <dt>Revenue (est.)</dt><dd>${escapeHtml(c.revenue || '')}</dd>
+        ${c.founded ? `<dt>Founded</dt><dd>${c.founded}</dd>` : ''}
+        ${c.phone ? `<dt>Phone</dt><dd>${escapeHtml(c.phone)}</dd>` : ''}
+        <dt>GFW rank</dt><dd>#${c.rank}</dd>
+      </dl>
+    </div>
+
+    <div class="panel-section">
+      <h3><span class="icon">📝</span> My notes <span style="font-weight:400;font-size:11px;color:#888;margin-left:4px;">(saves locally)</span></h3>
+      <textarea class="notes-area" id="notes-textarea"
+        placeholder="What did you notice on the drive-up? Who waved you in? Anything to follow up on…"
+      >${escapeHtml(data.notes || '')}</textarea>
+      <div class="notes-meta">
+        <span id="notes-status">Last saved: ${data.notes ? 'previously' : 'never'}</span>
+        <span>
+          <button onclick="copyNotesForCompany()">Copy as markdown</button>
+          <button onclick="clearCompanyNotes()" style="color:#a44">Clear</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3><span class="icon">✅</span> Visit log</h3>
+      <form class="visit-log-entry" onsubmit="event.preventDefault(); addVisit();">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <input id="v-date" type="date" required value="${new Date().toISOString().slice(0,10)}">
+          <select id="v-status">
+            <option value="dropped">Dropped off</option>
+            <option value="meeting">Meeting booked</option>
+            <option value="replied">They replied</option>
+            <option value="declined">Declined</option>
+          </select>
+        </div>
+        <input id="v-met" type="text" placeholder="Who you met (front desk, owner, etc.)">
+        <input id="v-left" type="text" placeholder="What you left (card + swag X + note)">
+        <input id="v-followup" type="text" placeholder="Follow-up needed (date or action)">
+        <button type="submit" style="padding:6px 10px;font-size:13px;background:#1f77b4;color:#fff;border:none;border-radius:4px;cursor:pointer;">Log visit</button>
+      </form>
+      <div class="visit-log-entries" id="visit-log-entries">${visitsHtml}</div>
+    </div>
+  `;
+
+  // Wire up notes autosave
+  const ta = document.getElementById('notes-textarea');
+  ta.addEventListener('input', () => {
+    if (notesSaveTimeout) clearTimeout(notesSaveTimeout);
+    notesSaveTimeout = setTimeout(() => {
+      const d = getCompanyData(c.slug);
+      d.notes = ta.value;
+      setCompanyData(c.slug, d);
+      const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      document.getElementById('notes-status').textContent = `Last saved: ${t}`;
+    }, 350);
+  });
+
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('panel').setAttribute('aria-hidden', 'false');
+  // Center map roughly so the pin isn't hidden by the panel on desktop
+  if (window.innerWidth > 760) {
+    const px = map.latLngToContainerPoint([c.lat, c.lon]);
+    px.x -= 220;
+    map.panTo(map.containerPointToLatLng(px), { animate: true, duration: 0.25 });
+  }
+}
+
+function closePanel() {
+  activeCompany = null;
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('panel').setAttribute('aria-hidden', 'true');
+}
+
+function renderVisits(visits) {
+  if (!visits.length) return '<div style="font-size:12px;color:#888;font-style:italic;">No visits logged yet.</div>';
+  return visits
+    .slice()
+    .sort((a,b) => (b.date || '').localeCompare(a.date || ''))
+    .map((v, idx) => {
+      const id = v.id;
+      const followup = v.followup ? ` · follow-up: ${escapeHtml(v.followup)}` : '';
+      const left = v.left ? ` · left: ${escapeHtml(v.left)}` : '';
+      const met = v.met ? ` · met: ${escapeHtml(v.met)}` : '';
+      return `
+        <div class="entry">
+          <div>
+            <span class="e-date">${escapeHtml(v.date)}</span>
+            <span class="e-status ${escapeHtml(v.status)}">${escapeHtml(v.status)}</span>
+            <div style="color:#444;font-size:12px;margin-top:3px;">${met}${left}${followup}</div>
+          </div>
+          <button class="e-delete" onclick="deleteVisit('${id}')">remove</button>
+        </div>`;
+    }).join('');
+}
+
+function addVisit() {
+  if (!activeCompany) return;
+  const v = {
+    id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+    date: document.getElementById('v-date').value,
+    status: document.getElementById('v-status').value,
+    met: document.getElementById('v-met').value.trim(),
+    left: document.getElementById('v-left').value.trim(),
+    followup: document.getElementById('v-followup').value.trim(),
+  };
+  const d = getCompanyData(activeCompany.slug);
+  d.visits = d.visits || [];
+  d.visits.push(v);
+  setCompanyData(activeCompany.slug, d);
+  document.getElementById('visit-log-entries').innerHTML = renderVisits(d.visits);
+  document.getElementById('v-met').value = '';
+  document.getElementById('v-left').value = '';
+  document.getElementById('v-followup').value = '';
+  showToast('Visit logged.');
+}
+
+function deleteVisit(id) {
+  if (!activeCompany) return;
+  if (!confirm('Remove this visit log entry?')) return;
+  const d = getCompanyData(activeCompany.slug);
+  d.visits = (d.visits || []).filter(v => v.id !== id);
+  setCompanyData(activeCompany.slug, d);
+  document.getElementById('visit-log-entries').innerHTML = renderVisits(d.visits);
+}
+
+function copyNotesForCompany() {
+  if (!activeCompany) return;
+  const d = getCompanyData(activeCompany.slug);
+  const lines = [`# ${activeCompany.name} — visit notes`, ''];
+  if (d.notes) { lines.push('## Free-form notes', '', d.notes, ''); }
+  if (d.visits && d.visits.length) {
+    lines.push('## Visit log', '');
+    lines.push('| Date | Status | Met | Left | Follow-up |');
+    lines.push('|------|--------|-----|------|-----------|');
+    d.visits.slice().sort((a,b) => (a.date||'').localeCompare(b.date||'')).forEach(v => {
+      lines.push(`| ${v.date} | ${v.status} | ${v.met||''} | ${v.left||''} | ${v.followup||''} |`);
+    });
+  }
+  navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('Notes copied. Paste into the company .md file.'));
+}
+
+function clearCompanyNotes() {
+  if (!activeCompany) return;
+  if (!confirm('Clear free-form notes for this company? Visit log entries are kept.')) return;
+  const d = getCompanyData(activeCompany.slug);
+  d.notes = '';
+  setCompanyData(activeCompany.slug, d);
+  document.getElementById('notes-textarea').value = '';
+  document.getElementById('notes-status').textContent = 'Last saved: cleared';
+}
+
+function exportAllNotes() {
+  const store = loadStore();
+  const lines = ['# GFW Top 50 — all my notes', '', `_Exported ${new Date().toLocaleString()}_`, ''];
+  let any = false;
+  COMPANIES.forEach(c => {
+    const d = store[c.slug];
+    if (!d || (!d.notes && (!d.visits || d.visits.length === 0))) return;
+    any = true;
+    lines.push(`## ${c.name}`, '', `*${c.addr_full}* · Tier ${c.tier} · ${c.cluster}`, '');
+    if (d.notes) { lines.push('### Notes', '', d.notes, ''); }
+    if (d.visits && d.visits.length) {
+      lines.push('### Visits', '', '| Date | Status | Met | Left | Follow-up |', '|------|--------|-----|------|-----------|');
+      d.visits.slice().sort((a,b) => (a.date||'').localeCompare(b.date||'')).forEach(v => {
+        lines.push(`| ${v.date} | ${v.status} | ${v.met||''} | ${v.left||''} | ${v.followup||''} |`);
+      });
+      lines.push('');
+    }
+  });
+  if (!any) { showToast('No notes or visits logged yet.'); return; }
+  const text = lines.join('\n');
+  navigator.clipboard.writeText(text).then(() => showToast('All notes copied to clipboard.'))
+    .catch(() => {
+      // Fallback: download as .md file
+      const blob = new Blob([text], { type: 'text/markdown' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `gfw50-notes-${new Date().toISOString().slice(0,10)}.md`;
+      a.click();
+      showToast('Notes downloaded as a .md file.');
+    });
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ESC closes panel
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closePanel();
+});
+
+applyFilters();
+</script>
+</body>
+</html>
